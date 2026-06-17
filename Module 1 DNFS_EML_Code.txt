@@ -1,0 +1,282 @@
+# ============================================================
+# MODULE 1
+# DNFS-EML CORE IMPLEMENTATION
+# ============================================================
+
+import pandas as pd
+import numpy as np
+
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score
+
+# ============================================================
+# LOAD DATASET
+# ============================================================
+
+df = pd.read_csv("Data/heart.csv")
+
+print("Dataset Loaded Successfully")
+print("Shape:", df.shape)
+
+# ============================================================
+# FEATURES AND TARGET
+# ============================================================
+
+X = df.drop("target", axis=1)
+y = df["target"]
+
+feature_names = X.columns.tolist()
+
+print("\nFeatures:")
+print(feature_names)
+
+# ============================================================
+# CREATE TEMPORAL WINDOWS
+# ============================================================
+
+num_windows = 4
+
+X_temp = df.drop("target", axis=1)
+y_temp = df["target"]
+
+skf = StratifiedKFold(
+    n_splits=num_windows,
+    shuffle=True,
+    random_state=42
+)
+
+temporal_windows = []
+
+for _, test_index in skf.split(X_temp, y_temp):
+
+    temporal_windows.append(
+        df.iloc[test_index]
+    )
+
+print(
+    "\nTemporal Windows Created Successfully"
+)
+
+print(
+    "Total Temporal Windows:",
+    len(temporal_windows)
+)
+
+print("\nTotal Temporal Windows:", len(temporal_windows))
+
+# ============================================================
+# PARAMETERS
+# ============================================================
+
+alpha = 0.60
+lambda_value = 0.50
+
+previous_truth = np.zeros(len(feature_names))
+
+all_selected_features = []
+
+dynamic_feature_scores = {
+    feature: [] for feature in feature_names
+}
+
+# ============================================================
+# MAIN DNFS LOOP
+# ============================================================
+
+for t, current_data in enumerate(temporal_windows):
+
+    print("\n")
+    print("=" * 60)
+    print(f"TIME WINDOW t{t+1}")
+    print("=" * 60)
+
+    X_current = current_data.drop("target", axis=1)
+    y_current = current_data["target"]
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X_current,
+        y_current,
+        test_size=0.20,
+        random_state=42
+    )
+
+    rf = RandomForestClassifier(
+        n_estimators=100,
+        max_depth=10,
+        random_state=42
+    )
+
+    rf.fit(X_train, y_train)
+
+    y_pred = rf.predict(X_test)
+
+    accuracy = accuracy_score(y_test, y_pred)
+
+    print(f"\nAccuracy = {accuracy:.4f}")
+
+    # ========================================================
+    # TRUTH MEMBERSHIP
+    # ========================================================
+   
+    importance = rf.feature_importances_
+
+    if importance.sum() == 0:
+    
+        truth_membership = (
+        np.ones(len(feature_names))
+        / len(feature_names)
+        )
+
+    else:
+
+        truth_membership = (
+        importance
+        / importance.sum()
+        )
+
+    updated_truth = (
+        alpha * truth_membership
+        + (1 - alpha) * previous_truth
+    )
+
+    # ========================================================
+    # INDETERMINACY
+    # ========================================================
+
+    tree_importances = np.array(
+        [tree.feature_importances_ for tree in rf.estimators_]
+    )
+
+    indeterminacy = np.var(
+        tree_importances,
+        axis=0
+    )
+
+    # ========================================================
+    # FALSITY
+    # ========================================================
+
+    falsity = 1 - updated_truth
+
+    # ========================================================
+    # RNAO
+    # ========================================================
+
+    RNAO = (
+        updated_truth
+        - lambda_value * indeterminacy
+        - falsity
+    )
+
+    # ========================================================
+    # RESULT TABLE
+    # ========================================================
+
+    results_df = pd.DataFrame({
+        "Feature": feature_names,
+        "Truth(T)": updated_truth,
+        "Indeterminacy(I)": indeterminacy,
+        "Falsity(F)": falsity,
+        "RNAO": RNAO
+    })
+
+    results_df = results_df.sort_values(
+        by="RNAO",
+        ascending=False
+    )
+
+    print("\nRNAO Ranking:")
+    print(results_df)
+
+    # ========================================================
+    # TOP FEATURES
+    # ========================================================
+
+    top_features = results_df.head(3)["Feature"].tolist()
+
+    print("\nSelected Features:")
+    print(top_features)
+
+    all_selected_features.append(top_features)
+
+    for i, feature in enumerate(feature_names):
+        dynamic_feature_scores[feature].append(RNAO[i])
+
+    previous_truth = updated_truth
+
+# ============================================================
+# FEATURE STABILITY ANALYSIS
+# ============================================================
+
+print("\n")
+print("=" * 60)
+print("FEATURE STABILITY ANALYSIS")
+print("=" * 60)
+
+feature_frequency = {}
+
+for feature_set in all_selected_features:
+
+    for feature in feature_set:
+
+        feature_frequency[feature] = (
+            feature_frequency.get(feature, 0) + 1
+        )
+
+frequency_df = pd.DataFrame({
+    "Feature": list(feature_frequency.keys()),
+    "Frequency": list(feature_frequency.values())
+})
+
+frequency_df = frequency_df.sort_values(
+    by="Frequency",
+    ascending=False
+)
+
+print("\nFeature Stability:")
+print(frequency_df)
+
+stable_features = (
+    frequency_df.head(3)["Feature"].tolist()
+)
+
+print("\nFINAL STABLE FEATURES:")
+print(stable_features)
+
+# ============================================================
+# FINAL RANDOM FOREST MODEL
+# ============================================================
+
+print("\n")
+print("=" * 60)
+print("FINAL MODEL")
+print("=" * 60)
+
+X_final = X[stable_features]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X_final,
+    y,
+    test_size=0.20,
+    random_state=42
+)
+
+final_rf = RandomForestClassifier(
+    n_estimators=100,
+    max_depth=10,
+    random_state=42
+)
+
+final_rf.fit(X_train, y_train)
+
+y_pred = final_rf.predict(X_test)
+
+final_accuracy = accuracy_score(
+    y_test,
+    y_pred
+)
+
+print("\nFinal Accuracy:", round(final_accuracy, 4))
+
+print("\nDNFS-EML CORE COMPLETED")

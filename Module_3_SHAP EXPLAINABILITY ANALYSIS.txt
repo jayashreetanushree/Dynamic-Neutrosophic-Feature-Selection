@@ -1,0 +1,76 @@
+# ============================================================
+
+# MODULE 3
+
+# SHAP EXPLAINABILITY ANALYSIS
+
+# ============================================================
+
+import shap
+import matplotlib.pyplot as plt
+
+print("=" * 60)
+print("SHAP EXPLAINABILITY ANALYSIS")
+print("=" * 60)
+
+# ============================================================
+
+# FINAL DATA USING STABLE FEATURES
+
+# ============================================================
+
+X_final = X[stable_features]
+
+# ============================================================
+
+# TRAIN FINAL MODEL
+
+# ============================================================
+
+final_rf = RandomForestClassifier(
+n_estimators=100,
+max_depth=10,
+random_state=42
+)
+
+final_rf.fit(X_final, y)
+
+# ============================================================
+
+# SHAP EXPLAINER
+
+# ============================================================
+
+explainer = shap.TreeExplainer(final_rf)
+
+shap_values = explainer.shap_values(X_final)
+
+print("\nSHAP Values Computed Successfully")
+
+# ============================================================
+
+# SHAP SUMMARY PLOT
+
+# ============================================================
+
+if isinstance(shap_values, list):
+
+```
+shap.summary_plot(
+    shap_values[1],
+    X_final,
+    show=True
+)
+```
+
+else:
+
+```
+shap.summary_plot(
+    shap_values,
+    X_final,
+    show=True
+)
+```
+
+print("\nSHAP Summary Plot Generated")
