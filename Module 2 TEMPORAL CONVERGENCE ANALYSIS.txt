@@ -2,7 +2,7 @@
 
 # MODULE 2
 
-# DYNAMIC NEUTROSOPHIC FEATURE SELECTION (DNFS-EML)
+# DYNAMIC NEUTROSOPHIC FEATURE SELECTION (DNFS-XML)
 
 # ============================================================
 
