@@ -1,6 +1,6 @@
 # ============================================================
 # MODULE 1
-# DNFS-EML CORE IMPLEMENTATION
+# DNFS-XML CORE IMPLEMENTATION
 # ============================================================
 
 import pandas as pd
